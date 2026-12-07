@@ -160,7 +160,9 @@ describe("ClickCart API - Flujos principales (éxito y error)", () => {
       categoria: "accesorios",
       precio: 18,
       stock: 6
-    });
+    },
+    {"x-rol": "administrador"}
+    );
     assert.equal(creado.status, 201);
 
     const buscado = await requestJson(server, "GET", "/api/productos?q=Gorra");
@@ -180,7 +182,9 @@ describe("ClickCart API - Flujos principales (éxito y error)", () => {
       categoria: "ropa",
       precio: 0,
       stock: 0
-    });
+    },
+    {"x-rol": "administrador"}
+    );
     assert.equal(res.status, 400);
     server.close();
   });
@@ -238,14 +242,18 @@ describe("ClickCart API - Flujos principales (éxito y error)", () => {
 
     const sinAprobar = await requestJson(server, "POST", `/api/pedidos/${numeroPedido}/reembolso`, {
       aprobadoPorSoporte: false
-    });
+    },
+    {"x-rol": "soporte"}  
+    );
     assert.equal(sinAprobar.status, 403);
 
     const notaCredito = await requestJson(server, "POST", `/api/pedidos/${numeroPedido}/reembolso`, {
       aprobadoPorSoporte: true,
       simularRechazoReverso: true,
       motivo: "Reverso rechazado por tiempo"
-    });
+    },
+    {"x-rol": "soporte"}  
+    );
     assert.equal(notaCredito.status, 200);
     assert.equal(notaCredito.body.data.estado, "NOTA_CREDITO_MANUAL");
     assert.ok(notaCredito.body.notaCreditoManual);

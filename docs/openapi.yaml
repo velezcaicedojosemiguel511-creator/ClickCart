@@ -1,0 +1,445 @@
+openapi: 3.0.3
+info:
+  title: ClickCart API
+  version: 1.0.0
+  description: >
+    API REST de ClickCart organizada en capas (presentación, aplicación, dominio y persistencia)
+    para el Criterio 2 (Semana 5), con separación de roles cliente y administrador.
+servers:
+  - url: http://localhost:5000/api
+components:
+  parameters:
+    RolHeader:
+      in: header
+      name: x-rol
+      required: false
+      schema:
+        type: string
+        enum: [cliente, administrador, soporte]
+        default: cliente
+      description: Rol que ejecuta la petición (por defecto cliente).
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          example: FORBIDDEN_ROLE
+        mensaje:
+          type: string
+          example: Acceso denegado para realizar publicar productos. Se requiere rol: administrador
+    Cliente:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: 6753a1b2c3d4e5f6a7b8c9d0
+        nombre:
+          type: string
+          example: José
+        apellido:
+          type: string
+          example: Vélez
+        empresa:
+          type: string
+          example: ClickCart Local
+        email:
+          type: string
+          example: jose.velez@ejemplo.com
+        telefono:
+          type: string
+          example: "0999999999"
+        imagen:
+          type: string
+          example: rK9x2Lp.png
+    Producto:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: 6753a1b2c3d4e5f6a7b8c9d1
+        nombre:
+          type: string
+          example: Camiseta Oversize
+        categoria:
+          type: string
+          example: ropa
+        precio:
+          type: number
+          example: 25.0
+        stock:
+          type: integer
+          example: 10
+        activo:
+          type: boolean
+          example: true
+        imagen:
+          type: string
+          example: mN4v8Qz.jpg
+    PedidoItem:
+      type: object
+      properties:
+        productoId:
+          type: string
+          example: 6753a1b2c3d4e5f6a7b8c9d1
+        nombre:
+          type: string
+          example: Camiseta Oversize
+        cantidad:
+          type: integer
+          example: 2
+        precioUnitario:
+          type: number
+          example: 25.0
+        subtotal:
+          type: number
+          example: 50.0
+    Pedido:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: 6753a1b2c3d4e5f6a7b8c9d2
+        numeroPedido:
+          type: string
+          example: PED-1733500000000
+        idempotencyKey:
+          type: string
+          example: req-abc-123
+        clienteEmail:
+          type: string
+          example: cliente@ejemplo.com
+        direccionEnvio:
+          type: string
+          example: Cdla. Primero de Mayo, Portoviejo
+        metodoPago:
+          type: string
+          enum: [tarjeta, paypal, transferencia]
+          example: tarjeta
+        referenciaPago:
+          type: string
+          example: PAY-1733500000000-TARJETA
+        referenciaReverso:
+          type: string
+          example: ""
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PedidoItem"
+        total:
+          type: number
+          example: 50.0
+        estado:
+          type: string
+          enum: [CONFIRMADO, PAGO_RECHAZADO, REEMBOLSO_PENDIENTE, REEMBOLSADO, NOTA_CREDITO_MANUAL]
+          example: CONFIRMADO
+        motivoReembolso:
+          type: string
+          example: ""
+paths:
+  /clientes:
+    get:
+      summary: Listar clientes (administrador)
+      parameters:
+        - $ref: "#/components/parameters/RolHeader"
+      responses:
+        "200":
+          description: Lista de clientes
+        "403":
+          description: Rol insuficiente
+    post:
+      summary: Registrar cliente con imagen opcional (multipart/form-data)
+      parameters:
+        - $ref: "#/components/parameters/RolHeader"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [nombre, apellido, email]
+              properties:
+                nombre:
+                  type: string
+                  example: Ana
+                apellido:
+                  type: string
+                  example: Macías
+                empresa:
+                  type: string
+                  example: Boutique Sur
+                email:
+                  type: string
+                  example: ana@boutiquesur.com
+                telefono:
+                  type: string
+                  example: "0987654321"
+                imagen:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Cliente creado
+        "400":
+          description: Datos inválidos o patrón NoSQL bloqueado
+        "409":
+          description: Email duplicado
+  /clientes/{idcliente}:
+    get:
+      summary: Obtener cliente por ID
+      parameters:
+        - $ref: "#/components/parameters/RolHeader"
+        - in: path
+          name: idcliente
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Cliente encontrado
+        "404":
+          description: Cliente no encontrado
+    put:
+      summary: Actualizar cliente
+      parameters:
+        - $ref: "#/components/parameters/RolHeader"
+        - in: path
+          name: idcliente
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Cliente actualizado
+        "404":
+          description: Cliente no encontrado
+    delete:
+      summary: Eliminar cliente (administrador)
+      parameters:
+        - $ref: "#/components/parameters/RolHeader"
+        - in: path
+          name: idcliente
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Cliente eliminado
+        "403":
+          description: Rol insuficiente
+        "404":
+          description: Cliente no encontrado
+  /productos:
+    get:
+      summary: Buscar o listar productos y sugerir categorías si no hay resultados (CU-04)
+      parameters:
+        - $ref: "#/components/parameters/RolHeader"
+        - in: query
+          name: q
+          schema:
+            type: string
+          example: camiseta
+        - in: query
+          name: categoria
+          schema:
+            type: string
+          example: ropa
+      responses:
+        "200":
+          description: Productos encontrados y sugerencias de categoría
+    post:
+      summary: Publicar producto en el catálogo con imagen opcional (CU-02, administrador)
+      parameters:
+        - $ref: "#/components/parameters/RolHeader"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [nombre, precio, stock]
+              properties:
+                nombre:
+                  type: string
+                  example: Chaqueta Denim
+                categoria:
+                  type: string
+                  example: ropa
+                precio:
+                  type: number
+                  example: 45.0
+                stock:
+                  type: integer
+                  example: 8
+                imagen:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Producto creado
+        "400":
+          description: Precio <= 0 o sin stock
+        "403":
+          description: Solo administrador puede publicar productos
+  /productos/{idproducto}:
+    get:
+      summary: Obtener producto por ID
+      parameters:
+        - $ref: "#/components/parameters/RolHeader"
+        - in: path
+          name: idproducto
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Producto encontrado
+        "404":
+          description: Producto no encontrado
+    put:
+      summary: Actualizar producto o stock (CU-02, administrador)
+      parameters:
+        - $ref: "#/components/parameters/RolHeader"
+        - in: path
+          name: idproducto
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Producto actualizado
+        "403":
+          description: Rol insuficiente
+        "404":
+          description: Producto no encontrado
+    delete:
+      summary: Eliminar producto (CU-02, administrador)
+      parameters:
+        - $ref: "#/components/parameters/RolHeader"
+        - in: path
+          name: idproducto
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Producto eliminado
+        "403":
+          description: Rol insuficiente
+        "404":
+          description: Producto no encontrado
+  /checkout:
+    post:
+      summary: Ejecutar compra con idempotencia, control de stock y pago (CU-01, F-01, F-03)
+      parameters:
+        - $ref: "#/components/parameters/RolHeader"
+        - in: header
+          name: X-Idempotency-Key
+          required: true
+          schema:
+            type: string
+          example: chk-987654
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clienteEmail, metodoPago, items]
+              properties:
+                clienteId:
+                  type: string
+                clienteEmail:
+                  type: string
+                  example: comprador@correo.com
+                direccionEnvio:
+                  type: string
+                  example: Calle Eudoro Loor, Portoviejo
+                metodoPago:
+                  type: string
+                  enum: [tarjeta, paypal, transferencia]
+                  example: paypal
+                simularRechazo:
+                  type: boolean
+                  example: false
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [productoId, cantidad]
+                    properties:
+                      productoId:
+                        type: string
+                      cantidad:
+                        type: integer
+                        example: 1
+      responses:
+        "201":
+          description: Pedido confirmado y stock descontado
+        "200":
+          description: Respuesta idempotente sin duplicar pedido
+        "400":
+          description: Solicitud inválida o falta X-Idempotency-Key
+        "402":
+          description: Pago rechazado; stock revertido
+        "409":
+          description: Stock insuficiente
+  /pedidos:
+    get:
+      summary: Listar pedidos (administrador/soporte)
+      parameters:
+        - $ref: "#/components/parameters/RolHeader"
+      responses:
+        "200":
+          description: Lista de pedidos
+        "403":
+          description: Rol insuficiente
+  /pedidos/{numeroPedido}:
+    get:
+      summary: Consultar estado de un pedido por número
+      parameters:
+        - $ref: "#/components/parameters/RolHeader"
+        - in: path
+          name: numeroPedido
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Detalle del pedido
+        "404":
+          description: Pedido no encontrado
+  /pedidos/{numeroPedido}/reembolso:
+    post:
+      summary: Procesar reembolso o nota de crédito manual (CU-03, R-03, administrador/soporte)
+      parameters:
+        - $ref: "#/components/parameters/RolHeader"
+        - in: path
+          name: numeroPedido
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [aprobadoPorSoporte]
+              properties:
+                aprobadoPorSoporte:
+                  type: boolean
+                  example: true
+                simularRechazoReverso:
+                  type: boolean
+                  example: false
+                motivo:
+                  type: string
+                  example: Devolución dentro del plazo
+      responses:
+        "200":
+          description: Reembolso ejecutado o nota de crédito manual emitida; stock restaurado
+        "403":
+          description: Falta rol administrador/soporte o falta aprobación (R-03)
+        "404":
+          description: Pedido no encontrado
